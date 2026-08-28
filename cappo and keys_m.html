@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Guitar Capo & Key Finder</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen flex flex-col items-center p-3 sm:p-6 md:p-8">
+
+  <div class="max-w-4xl w-full bg-slate-800 rounded-2xl shadow-2xl border border-slate-700 p-4 sm:p-6 md:p-8">
+    <!-- Header -->
+    <div class="text-center mb-6 sm:mb-8">
+      <h1 class="text-2xl sm:text-3xl font-extrabold text-amber-400 tracking-tight">Guitar Capo Finder</h1>
+      <p class="text-slate-400 text-xs sm:text-sm mt-1">Find the easiest open chord shapes & capo placement for any song.</p>
+    </div>
+
+    <!-- Controls (Sticky on mobile for ease of use) -->
+    <div class="sticky top-2 z-10 bg-slate-800/95 backdrop-blur border border-slate-700/80 rounded-xl p-3 sm:p-4 mb-6 shadow-xl">
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        <!-- Target Root -->
+        <div>
+          <label for="rootNote" class="block text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Target Pitch</label>
+          <select id="rootNote" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-3 px-2 text-slate-200 text-sm focus:outline-none focus:border-amber-500 font-medium">
+            <option value="0">C</option>
+            <option value="1">C# / Db</option>
+            <option value="2">D</option>
+            <option value="3">D# / Eb</option>
+            <option value="4">E</option>
+            <option value="5">F</option>
+            <option value="6" selected>F# / Gb</option>
+            <option value="7">G</option>
+            <option value="8">G# / Ab</option>
+            <option value="9">A</option>
+            <option value="10">A# / Bb</option>
+            <option value="11">B</option>
+          </select>
+        </div>
+
+        <!-- Mode (Major / Minor) -->
+        <div>
+          <label for="tonality" class="block text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Tonality</label>
+          <select id="tonality" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-3 px-2 text-slate-200 text-sm focus:outline-none focus:border-amber-500 font-medium">
+            <option value="major">Major</option>
+            <option value="minor" selected>Minor</option>
+          </select>
+        </div>
+
+        <!-- Difficulty Filter -->
+        <div>
+          <label for="diffFilter" class="block text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Difficulty</label>
+          <select id="diffFilter" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-3 px-2 text-slate-200 text-sm focus:outline-none focus:border-amber-500 font-medium">
+            <option value="all" selected>All Levels</option>
+            <option value="1">Level 1 Only</option>
+            <option value="2">Level 1 & 2</option>
+          </select>
+        </div>
+
+        <!-- Sort Order -->
+        <div>
+          <label for="sortBy" class="block text-[10px] sm:text-xs font-semibold uppercase tracking-wider text-slate-400 mb-1">Sort By</label>
+          <select id="sortBy" class="w-full bg-slate-900 border border-slate-700 rounded-lg py-3 px-2 text-slate-200 text-sm focus:outline-none focus:border-amber-500 font-medium">
+            <option value="ease" selected>Easiest First</option>
+            <option value="fret">Capo Position</option>
+            <option value="diffDesc">Hardest First</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <!-- Top Pick Banner -->
+    <div id="topRecommendation" class="mb-6 p-4 sm:p-5 bg-amber-500/10 border border-amber-500/30 rounded-xl relative overflow-hidden">
+      <!-- Dynamic Inject -->
+    </div>
+
+    <!-- Results Section -->
+    <div>
+      <div class="flex justify-between items-center mb-3">
+        <h2 class="text-base sm:text-lg font-bold text-slate-200">Capo Choices</h2>
+        <span id="resultCount" class="text-xs text-slate-400 font-medium"></span>
+      </div>
+
+      <!-- Mobile View: Card List (Hidden on desktop) -->
+      <div id="mobileResults" class="block sm:hidden space-y-3">
+        <!-- Dynamic Inject -->
+      </div>
+
+      <!-- Desktop View: Table (Hidden on mobile) -->
+      <div class="hidden sm:block overflow-x-auto">
+        <table class="w-full text-left text-sm text-slate-300 border-collapse">
+          <thead class="bg-slate-900/60 text-slate-400 uppercase text-xs font-semibold">
+            <tr>
+              <th class="p-3 border-b border-slate-700">Capo Position</th>
+              <th class="p-3 border-b border-slate-700">Play Shape As</th>
+              <th class="p-3 border-b border-slate-700">Difficulty Score</th>
+              <th class="p-3 border-b border-slate-700">Main Chords (I - IV - V - vi)</th>
+            </tr>
+          </thead>
+          <tbody id="desktopResultsTable" class="divide-y divide-slate-700/50">
+            <!-- Dynamic Inject -->
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const NOTE_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+    const MAJOR_STEPS = [0, 2, 4, 5, 7, 9, 11];
+    const MINOR_STEPS = [0, 2, 3, 5, 7, 8, 10];
+
+    const EASY_MAJOR_SHAPES = [0, 2, 4, 7, 9]; 
+    const EASY_MINOR_SHAPES = [4, 9, 2];       
+
+    function getNoteName(chromaticIndex) {
+      const idx = (chromaticIndex % 12 + 12) % 12;
+      return NOTE_NAMES[idx];
+    }
+
+    function calculateTransposition() {
+      const rootPitch = parseInt(document.getElementById('rootNote').value, 10);
+      const isMinor = document.getElementById('tonality').value === 'minor';
+      const maxDiff = document.getElementById('diffFilter').value;
+      const sortBy = document.getElementById('sortBy').value;
+      
+      let options = [];
+
+      for (let capo = 0; capo <= 7; capo++) {
+        const shapePitch = (rootPitch - capo + 12) % 12;
+        const keyName = getNoteName(shapePitch) + (isMinor ? "m" : "");
+        
+        let easeScore = 3; 
+        let ratingText = "Level 3 - Barre Heavy";
+        let badgeColor = "bg-rose-500/20 text-rose-300 border-rose-500/30";
+
+        if (!isMinor && EASY_MAJOR_SHAPES.includes(shapePitch)) {
+          if ([4, 7, 9].includes(shapePitch)) {
+            easeScore = 1;
+            ratingText = "Lvl 1 - Open Shapes";
+            badgeColor = "bg-emerald-500/20 text-emerald-300 border-emerald-500/30";
+          } else {
+            easeScore = 2;
+            ratingText = "Lvl 2 - Moderate";
+            badgeColor = "bg-amber-500/20 text-amber-300 border-amber-500/30";
+          }
+        } else if (isMinor && EASY_MINOR_SHAPES.includes(shapePitch)) {
+          if ([4, 9].includes(shapePitch)) {
+            easeScore = 1;
+            ratingText = "Lvl 1 - Open Minor";
+            badgeColor = "bg-emerald-500/20 text-emerald-300 border-emerald-500/30";
+          } else {
+            easeScore = 2;
+            ratingText = "Lvl 2 - Moderate";
+            badgeColor = "bg-amber-500/20 text-amber-300 border-amber-500/30";
+          }
+        }
+
+        const scale = isMinor ? MINOR_STEPS : MAJOR_STEPS;
+        const i   = getNoteName(shapePitch + scale[0]) + (isMinor ? "m" : "");
+        const iv  = getNoteName(shapePitch + scale[3]) + (isMinor ? "m" : "");
+        const v   = getNoteName(shapePitch + scale[4]) + (isMinor ? "" : "m");
+        const vi  = getNoteName(shapePitch + scale[5]) + (isMinor ? "" : "m");
+
+        options.push({
+          capo,
+          shapePitch,
+          keyName,
+          easeScore,
+          ratingText,
+          badgeColor,
+          chordProgression: `${i} - ${iv} - ${v} - ${vi}`
+        });
+      }
+
+      const absoluteBest = [...options].sort((a, b) => a.easeScore - b.easeScore || a.capo - b.capo)[0];
+
+      let filtered = options.filter(opt => {
+        if (maxDiff === "all") return true;
+        return opt.easeScore <= parseInt(maxDiff, 10);
+      });
+
+      filtered.sort((a, b) => {
+        if (sortBy === "ease") return a.easeScore - b.easeScore || a.capo - b.capo;
+        if (sortBy === "fret") return a.capo - b.capo;
+        if (sortBy === "diffDesc") return b.easeScore - a.easeScore || a.capo - b.capo;
+      });
+
+      // Banner
+      const targetName = getNoteName(rootPitch) + (isMinor ? "m" : "");
+      document.getElementById('topRecommendation').innerHTML = `
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <span class="text-[10px] sm:text-xs font-bold text-amber-400 uppercase tracking-widest">Recommended Setup</span>
+            <h3 class="text-xl sm:text-2xl font-black text-white mt-0.5">
+              ${absoluteBest.capo === 0 ? 'No Capo' : 'Capo Fret ' + absoluteBest.capo} &rarr; Key of <span class="text-amber-400">${absoluteBest.keyName}</span>
+            </h3>
+            <p class="text-xs text-slate-300 mt-1">Converts target key <strong class="text-white">${targetName}</strong> into easy open shapes.</p>
+          </div>
+          <div class="bg-amber-500 text-slate-950 px-3 py-1.5 rounded-lg font-bold text-center text-xs sm:text-sm shadow-md self-start sm:self-auto">
+            ${absoluteBest.ratingText}
+          </div>
+        </div>
+      `;
+
+      document.getElementById('resultCount').textContent = `${filtered.length} options`;
+
+      // Render Mobile View (Cards)
+      const mobileContainer = document.getElementById('mobileResults');
+      if (filtered.length === 0) {
+        mobileContainer.innerHTML = `<div class="p-4 text-center text-slate-400 text-sm">No choices match difficulty filter.</div>`;
+      } else {
+        mobileContainer.innerHTML = filtered.map(opt => `
+          <div class="p-4 rounded-xl bg-slate-900/80 border ${opt.capo === absoluteBest.capo ? 'border-amber-500/60 bg-amber-500/5' : 'border-slate-700/60'}">
+            <div class="flex justify-between items-start mb-2">
+              <div>
+                <span class="text-xs text-slate-400 font-medium">${opt.capo === 0 ? 'No Capo (Open)' : 'Capo Fret ' + opt.capo}</span>
+                <div class="text-lg font-bold text-amber-400">Key of ${opt.keyName}</div>
+              </div>
+              <span class="px-2.5 py-1 text-[11px] font-semibold rounded-full border ${opt.badgeColor}">
+                ${opt.ratingText}
+              </span>
+            </div>
+            <div class="mt-3 pt-2 border-t border-slate-800 flex flex-col gap-1">
+              <span class="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Chords (I - IV - V - vi)</span>
+              <span class="font-mono text-xs text-slate-200 tracking-wide">${opt.chordProgression}</span>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Render Desktop View (Table)
+      const desktopTable = document.getElementById('desktopResultsTable');
+      if (filtered.length === 0) {
+        desktopTable.innerHTML = `<tr><td colspan="4" class="p-6 text-center text-slate-400">No choices match difficulty filter.</td></tr>`;
+      } else {
+        desktopTable.innerHTML = filtered.map(opt => `
+          <tr class="${opt.capo === absoluteBest.capo ? 'bg-amber-500/5' : ''} hover:bg-slate-800/80 transition-colors">
+            <td class="p-3 font-semibold text-slate-200">
+              ${opt.capo === 0 ? 'No Capo (Open)' : 'Capo ' + opt.capo}
+            </td>
+            <td class="p-3 font-bold text-amber-400">
+              Key of ${opt.keyName}
+            </td>
+            <td class="p-3">
+              <span class="inline-block px-2.5 py-1 text-xs font-semibold rounded-full border ${opt.badgeColor}">
+                ${opt.ratingText}
+              </span>
+            </td>
+            <td class="p-3 font-mono text-xs text-slate-300">
+              ${opt.chordProgression}
+            </td>
+          </tr>
+        `).join('');
+      }
+    }
+
+    ['rootNote', 'tonality', 'diffFilter', 'sortBy'].forEach(id => {
+      document.getElementById(id).addEventListener('change', calculateTransposition);
+    });
+
+    calculateTransposition();
+  </script>
+</body>
+</html>
